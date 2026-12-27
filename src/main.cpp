@@ -135,8 +135,8 @@ class DecoPopup : public geode::Popup {
 
     void onGenerate(CCObject*) {
         if (m_busy) return;
-        auto key = Mod::get()->getSettingValue<std::string>("api-key");
-        auto model = Mod::get()->getSettingValue<std::string>("model");
+        auto key = utils::string::trim(Mod::get()->getSettingValue<std::string>("api-key"));
+        auto model = utils::string::trim(Mod::get()->getSettingValue<std::string>("model"));
         auto style = std::string(m_input->getString());
         if (key.empty() || model.empty()) return notify("Set API key and model in mod settings");
         if (style.empty()) return notify("Type a style first");
@@ -165,13 +165,18 @@ class DecoPopup : public geode::Popup {
         m_busy = true;
         notify("Designing...");
         m_request.spawn(
-            request.post(Mod::get()->getSettingValue<std::string>("api-url")),
+            request.post(utils::string::trim(Mod::get()->getSettingValue<std::string>("api-url"))),
             [this](web::WebResponse response) { this->onReply(std::move(response)); });
     }
 
     void onReply(web::WebResponse response) {
         m_busy = false;
-        if (!response.ok()) return notify(fmt::format("AI request failed ({})", response.code()));
+        if (!response.ok()) {
+            auto details = fmt::format("Code {}: {}", response.code(),
+                response.string().unwrapOr("No details"));
+            FLAlertLayer::create("AI Error", details.substr(0, 400), "OK")->show();
+            return;
+        }
 
         auto body = response.json().unwrapOr(matjson::Value());
         auto text = body["choices"][0]["message"]["content"].asString().unwrapOr("");
